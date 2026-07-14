@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 交易修煉場 - 圖表檢討資料庫</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js for data visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap');
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #0f172a;
+            color: #f1f5f9;
+        }
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 全局導航欄 -->
+    <nav class="glass-panel sticky top-0 z-50 px-6 py-4 flex justify-between items-center border-b border-slate-800">
+        <div class="flex items-center space-x-3">
+            <div class="bg-gradient-to-tr from-indigo-500 to-emerald-500 p-2 rounded-lg text-white">
+                <i class="fa-solid fa-chart-line text-xl"></i>
+            </div>
+            <div>
+                <span class="font-bold text-lg tracking-wider bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400">TradingMind AI</span>
+                <span class="text-xs block text-indigo-400 font-semibold">AI 圖表交易檢討庫</span>
+            </div>
+        </div>
+        <div class="flex items-center space-x-4">
+            <button onclick="openSystemSettings()" class="flex items-center space-x-2 text-sm bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg transition">
+                <i class="fa-solid fa-sliders text-indigo-400"></i>
+                <span class="hidden md:inline">我的交易系統</span>
+            </button>
+            <button onclick="openNewTradeModal()" class="flex items-center space-x-2 text-sm bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white px-4 py-2 rounded-lg shadow-lg shadow-indigo-500/20 transition">
+                <i class="fa-solid fa-plus"></i>
+                <span>記錄新交易</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- 主內容區 -->
+    <main class="flex-grow container mx-auto px-4 py-8 max-w-7xl">
+        
+        <!-- API 金鑰設定提醒 (如果需要 AI 分析) -->
+        <div id="apiKeyBanner" class="hidden mb-6 bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-start space-x-3">
+                <i class="fa-solid fa-circle-exclamation text-amber-500 text-xl mt-0.5"></i>
+                <div>
+                    <h4 class="font-semibold text-amber-200">未設定 Gemini API 金鑰</h4>
+                    <p class="text-xs text-slate-400 mt-1">目前使用模擬分析功能。若要啟用真實強大的 AI 圖表與交易邏輯審查，請於下方設定您的 Gemini API Key（儲存於您的瀏覽器中）。</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-2">
+                <input type="password" id="apiKeyValue" placeholder="輸入 API 金鑰 (gemini-2.5)" class="bg-slate-900 border border-slate-700 rounded px-3 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500 w-48">
+                <button onclick="saveApiKey()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded text-xs transition">儲存</button>
+            </div>
+        </div>
+
+        <!-- 首次使用：設定交易方法 (Onboarding Modal/Section) -->
+        <div id="onboardingSection" class="hidden glass-panel max-w-2xl mx-auto rounded-2xl p-8 border border-slate-700/50 shadow-2xl my-12 animate-fade-in">
+            <div class="text-center mb-6">
+                <div class="w-16 h-16 bg-indigo-500/10 text-indigo-400 rounded-full flex items-center justify-center mx-auto mb-4 border border-indigo-500/20">
+                    <i class="fa-solid fa-book-bookmark text-2xl"></i>
+                </div>
+                <h2 class="text-2xl font-bold text-white">設定您的「交易方法論」</h2>
+                <p class="text-slate-400 text-sm mt-2">在開始分析前，請告訴 AI 您的核心交易邏輯。AI 將以此為準則，嚴格審查您的每筆進出場是否知行合一。</p>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">交易系統名稱</label>
+                    <input type="text" id="systemName" placeholder="例如：SMC 聰明錢/關鍵支撐阻力/動能突破/均線回測" class="w-full bg-slate-900/80 border border-slate-700 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-indigo-500/50 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">進場條件設定 (Setup)</label>
+                    <textarea id="systemEntry" rows="3" placeholder="請列出您進場的具體訊號。例如：
+1. 價格回測 1小時 OB 區間
+2. 5分鐘出現 CHoCH 結構轉變
+3. 產生 FVG 缺口，掛單回測 FVG 50% 位置" class="w-full bg-slate-900/80 border border-slate-700 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-indigo-500/50 focus:outline-none text-sm"></textarea>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-300 mb-1">風控與止損規則 (Stop Loss)</label>
+                        <textarea id="systemExit" rows="3" placeholder="例如：止損設在結構高/低點外 2pips。單筆曝險不超過總資金的 1%。" class="w-full bg-slate-900/80 border border-slate-700 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-indigo-500/50 focus:outline-none text-sm"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-300 mb-1">止盈規則 (Take Profit)</label>
+                        <textarea id="systemTp" rows="3" placeholder="例如：尋找 1:2 以上盈虧比，或在下一個流動性池（Liquidity pool）止盈。" class="w-full bg-slate-900/80 border border-slate-700 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-indigo-500/50 focus:outline-none text-sm"></textarea>
+                    </div>
+                </div>
+                <button onclick="saveTradingSystem(true)" class="w-full bg-gradient-to-r from-indigo-500 to-emerald-500 hover:from-indigo-600 hover:to-emerald-600 text-white font-semibold py-3 rounded-lg shadow-lg shadow-indigo-500/20 transition-all duration-200 mt-2">
+                    初始化我的交易大腦
+                </button>
+            </div>
+        </div>
+
+        <!-- 主要 Dashboard 介面 (有資料後顯示) -->
+        <div id="dashboardSection" class="space-y-8">
+            
+            <!-- 上方數據卡片 -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <!-- 總體績效 -->
+                <div class="glass-panel rounded-2xl p-6 border border-slate-800 flex items-center justify-between">
+                    <div>
+                        <span class="text-xs text-slate-400 font-medium">總交易筆數</span>
+                        <h3 class="text-3xl font-extrabold text-white mt-1" id="statTotalTrades">0</h3>
+                        <span class="text-xs text-slate-500 mt-2 block" id="statPeriod">無時間限制</span>
+                    </div>
+                    <div class="w-12 h-12 rounded-xl bg-slate-800 flex items-center justify-center text-indigo-400 text-xl">
+                        <i class="fa-solid fa-folder-open"></i>
+                    </div>
+                </div>
+
+                <!-- 勝率 -->
+                <div class="glass-panel rounded-2xl p-6 border border-slate-800 flex items-center justify-between">
+                    <div>
+                        <span class="text-xs text-slate-400 font-medium">系統勝率</span>
+                        <h3 class="text-3xl font-extrabold text-emerald-400 mt-1" id="statWinRate">0%</h3>
+                        <div class="flex items-center space-x-1 text-xs text-slate-400 mt-2">
+                            <span id="statWinLossRatio">0 勝 / 0 敗</span>
+                        </div>
+                    </div>
+                    <div class="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-400 text-xl border border-emerald-500/20">
+                        <i class="fa-solid fa-trophy"></i>
+                    </div>
+                </div>
+
+                <!-- 累積損益 -->
+                <div class="glass-panel rounded-2xl p-6 border border-slate-800 flex items-center justify-between">
+                    <div>
+                        <span class="text-xs text-slate-400 font-medium">累積淨損益 (R)</span>
+                        <h3 class="text-3xl font-extrabold text-white mt-1" id="statNetProfit">0 R</h3>
+                        <span class="text-xs text-slate-400 mt-2 block" id="statProfitStatus">期望值: 0R / 筆</span>
+                    </div>
+                    <div class="w-12 h-12 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-400 text-xl border border-purple-500/20">
+                        <i class="fa-solid fa-coins"></i>
+                    </div>
+                </div>
+
+                <!-- 系統執行率 -->
+                <div class="glass-panel rounded-2xl p-6 border border-slate-800 flex items-center justify-between">
+                    <div>
+                        <span class="text-xs text-slate-400 font-medium">違背紀律率</span>
+                        <h3 class="text-3xl font-extrabold text-rose-400 mt-1" id="statDisciplineRate">0%</h3>
+                        <span class="text-xs text-rose-400/80 mt-2 block" id="statDisciplineStatus">即未按系統進場的比例</span>
+                    </div>
+                    <div class="w-12 h-12 rounded-xl bg-rose-500/10 flex items-center justify-center text-rose-400 text-xl border border-rose-500/20">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 圖表與統計分析 -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- 損益走勢圖 -->
+                <div class="glass-panel rounded-2xl p-6 border border-slate-800 lg:col-span-2">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-bold text-slate-200">資金與 R 值增長曲線</h3>
+                        <span class="text-xs text-slate-400">反映您的帳戶複利狀況</span>
+                    </div>
+                    <div class="h-[280px] w-full flex items-center justify-center">
+                        <canvas id="equityChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- 止損止盈原因比例 -->
+                <div class="glass-panel rounded-2xl p-6 border border-slate-800">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-bold text-slate-200">勝敗因分析 (主要原因)</h3>
+                    </div>
+                    <div class="h-[280px] w-full flex items-center justify-center">
+                        <canvas id="reasonChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 核心內容：與歷史資料庫對比 (AI 洞察與提示) -->
+            <div class="glass-panel rounded-2xl p-6 border border-slate-800/80 bg-gradient-to-r from-slate-900/90 to-indigo-950/20">
+                <div class="flex items-center space-x-3 mb-4">
+                    <div class="bg-indigo-500/20 text-indigo-400 p-2 rounded-lg">
+                        <i class="fa-solid fa-brain-circuit text-lg"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-100">AI 系統多維度對比與診斷書</h3>
+                        <p class="text-xs text-slate-400">基於您歷史上傳的所有交易紀錄與您的「交易方法」進行深度演算對抗</p>
+                    </div>
+                </div>
+                <div id="aiDiagnosisContent" class="text-sm text-slate-300 space-y-4">
+                    <!-- AI 診斷載入中或顯示處 -->
+                    <div class="flex flex-col items-center justify-center py-6 text-slate-500">
+                        <i class="fa-solid fa-circle-nodes text-3xl mb-2 animate-pulse text-indigo-500/50"></i>
+                        <p class="text-xs">建立足夠交易數據 (至少1筆) 後，AI 將在此自動輸出深度交叉診斷報表...</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 交易日誌歷史列表 -->
+            <div class="glass-panel rounded-2xl border border-slate-800 overflow-hidden">
+                <div class="px-6 py-5 border-b border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                        <h3 class="font-bold text-slate-200">交易歷史資料庫</h3>
+                        <p class="text-xs text-slate-400 mt-1">管理、回顧與檢視您過往所有的交易圖表與 AI 診斷</p>
+                    </div>
+                    <!-- 搜尋與篩選 -->
+                    <div class="flex items-center space-x-2">
+                        <select id="filterType" onchange="renderHistory()" class="bg-slate-950 border border-slate-800 text-xs text-slate-300 rounded px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                            <option value="all">全部商品</option>
+                            <option value="BTC">BTC</option>
+                            <option value="ETH">ETH</option>
+                            <option value="GOLD">黄金 (XAU)</option>
+                            <option value="FX">外匯</option>
+                            <option value="STOCK">股票/美股</option>
+                        </select>
+                        <select id="filterResult" onchange="renderHistory()" class="bg-slate-950 border border-slate-800 text-xs text-slate-300 rounded px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                            <option value="all">全部結果</option>
+                            <option value="win">止盈 (Win)</option>
+                            <option value="loss">止損 (Loss)</option>
+                            <option value="breakeven">保本 (BE)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-900/50 text-slate-400 text-xs uppercase tracking-wider border-b border-slate-800">
+                                <th class="py-4 px-6">交易商品 / 時間</th>
+                                <th class="py-4 px-6">方向 / 槓桿比例</th>
+                                <th class="py-4 px-6">損益狀況 (R)</th>
+                                <th class="py-4 px-6">紀律符合度</th>
+                                <th class="py-4 px-6">主要核心原因</th>
+                                <th class="py-4 px-6">截圖與 AI 報告</th>
+                                <th class="py-4 px-6 text-right">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyTableBody" class="divide-y divide-slate-800/50 text-sm">
+                            <!-- 動態渲染歷史紀錄 -->
+                        </tbody>
+                    </table>
+                    <div id="noDataPlaceholder" class="hidden flex flex-col items-center justify-center py-16 text-slate-500">
+                        <i class="fa-regular fa-folder-open text-4xl mb-3 text-slate-600"></i>
+                        <p class="text-sm">尚未有任何交易紀錄。點擊右上角「記錄新交易」開始您的第一筆交易檢討吧！</p>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- 頁腳 -->
+    <footer class="mt-auto border-t border-slate-900 py-6 text-center text-xs text-slate-500 bg-slate-950/40">
+        <p>© 2026 TradingMind AI. 您的數據均儲存在本機瀏覽器（localStorage）中，保護交易隱私。</p>
+    </footer>
+
+    <!-- 彈窗：新增/編輯交易記錄 (Modal) -->
+    <div id="newTradeModal" class="hidden fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+        <div class="glass-panel w-full max-w-4xl rounded-2xl border border-slate-700 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <!-- 標頭 -->
+            <div class="px-6 py-4 border-b border-slate-800 flex justify-between items-center bg-slate-900/60">
+                <h3 class="font-bold text-white flex items-center space-x-2">
+                    <i class="fa-solid fa-file-waveform text-indigo-400"></i>
+                    <span>記錄新交易並啟動 AI 檢討</span>
+                </h3>
+                <button onclick="closeNewTradeModal()" class="text-slate-400 hover:text-white transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- 表單內容 (滾動區域) -->
+            <div class="p-6 overflow-y-auto flex-grow space-y-6">
+                
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <!-- 左側：圖片上傳與預覽 -->
+                    <div class="lg:col-span-5 flex flex-col space-y-3">
+                        <label class="block text-sm font-medium text-slate-300">交易截圖 (關鍵)</label>
+                        <div id="dropzone" class="border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-xl p-4 flex flex-col items-center justify-center bg-slate-900/40 transition cursor-pointer relative min-h-[220px]">
+                            <input type="file" id="tradeImage" accept="image/*" class="absolute inset-0 opacity-0 cursor-pointer" onchange="previewImage(event)">
+                            <div id="dropzonePrompt" class="text-center space-y-2">
+                                <i class="fa-regular fa-image text-3xl text-slate-500"></i>
+                                <p class="text-xs text-slate-400">點擊或拖曳交易圖表截圖至此</p>
+                                <p class="text-[10px] text-slate-600">支援 PNG, JPG, WebP 格式</p>
+                            </div>
+                            <img id="imagePreview" class="hidden max-h-[220px] rounded-lg object-contain" alt="交易截圖預覽">
+                        </div>
+                        <div class="text-xs text-indigo-400 flex items-center space-x-1">
+                            <i class="fa-solid fa-circle-info"></i>
+                            <span>上傳帶有指標、K線、盈虧比尺標的截圖效果更佳</span>
+                        </div>
+                    </div>
+
+                    <!-- 右側：交易數據設定 -->
+                    <div class="lg:col-span-7 grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-300 mb-1">交易商品</label>
+                            <input type="text" id="tradeAsset" placeholder="例如: BTCUSDT 或 XAUUSD" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-300 mb-1">交易方向</label>
+                            <select id="tradeDirection" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500">
+                                <option value="LONG">做多 (LONG)</option>
+                                <option value="SHORT">做空 (SHORT)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-300 mb-1">預計盈虧比 (R值)</label>
+                            <input type="number" id="tradePlannedR" step="0.1" placeholder="例如: 2.5" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-300 mb-1">實際實現 R值 (損益)</label>
+                            <input type="number" id="tradeActualR" step="0.1" placeholder="例如: 止盈填 2.5, 止損填 -1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-medium text-slate-300 mb-1">自評主要止損/止盈原因</label>
+                            <input type="text" id="userReason" placeholder="例如: 沒等確認信號急著進場、完美的極值OB反彈、被新聞數據雙向洗盤掃出場" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-medium text-slate-300 mb-1">交易時的心態與筆記</label>
+                            <textarea id="tradeNotes" rows="2" placeholder="進場時是否有焦慮、FOMO、或是嚴格執行計畫？記錄當時真實的情緒反映。" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- AI 分析過程遮罩 -->
+                <div id="aiAnalysisBox" class="hidden border border-indigo-500/30 bg-indigo-950/20 rounded-xl p-5 space-y-3">
+                    <div class="flex items-center space-x-2">
+                        <i class="fa-solid fa-spinner animate-spin text-indigo-400"></i>
+                        <span class="font-semibold text-indigo-200">AI 助理正在融合您的「交易系統」與「截圖」進行交叉覆盤...</span>
+                    </div>
+                    <div class="text-xs text-slate-400 space-y-1">
+                        <p>1. 正在分析 K 線結構與支撐壓力位...</p>
+                        <p>2. 比對當前進場點是否符合《<span class="text-indigo-300" id="currentSysName">您的交易系統</span>》的要求...</p>
+                        <p>3. 評估止損/止盈位置的合理性與心態干擾...</p>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- 底部動作按鈕 -->
+            <div class="px-6 py-4 border-t border-slate-800 bg-slate-900/40 flex justify-end items-center space-x-3">
+                <button onclick="closeNewTradeModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm rounded-lg transition">取消</button>
+                <button onclick="submitTradeJournal()" class="px-5 py-2 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white text-sm font-semibold rounded-lg shadow-lg shadow-indigo-500/10 transition">
+                    <i class="fa-solid fa-brain mr-1.5"></i>送出並啟動 AI 分析
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 彈窗：設定我的交易方法 (Modal) -->
+    <div id="settingsModal" class="hidden fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+        <div class="glass-panel w-full max-w-2xl rounded-2xl border border-slate-700 shadow-2xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-800 flex justify-between items-center bg-slate-900/60">
+                <h3 class="font-bold text-white flex items-center space-x-2">
+                    <i class="fa-solid fa-sliders text-indigo-400"></i>
+                    <span>修改核心交易方法系統</span>
+                </h3>
+                <button onclick="closeSystemSettings()" class="text-slate-400 hover:text-white transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">交易系統名稱</label>
+                    <input type="text" id="settingsSystemName" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">進場條件設定 (Setup)</label>
+                    <textarea id="settingsSystemEntry" rows="3" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500"></textarea>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">風控與止損規則 (Stop Loss)</label>
+                    <textarea id="settingsSystemExit" rows="2" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500"></textarea>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-1">止盈規則 (Take Profit)</label>
+                    <textarea id="settingsSystemTp" rows="2" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-indigo-500"></textarea>
+                </div>
+            </div>
+            <div class="px-6 py-4 border-t border-slate-800 bg-slate-900/40 flex justify-end space-x-3">
+                <button onclick="closeSystemSettings()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm rounded-lg transition">取消</button>
+                <button onclick="saveTradingSystem(false)" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg transition">儲存更改</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 彈窗：顯示詳細 AI 覆盤報告 (Detail Modal) -->
+    <div id="detailModal" class="hidden fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+        <div class="glass-panel w-full max-w-5xl rounded-2xl border border-slate-700 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="px-6 py-4 border-b border-slate-800 flex justify-between items-center bg-slate-900/60">
+                <h3 class="font-bold text-white flex items-center space-x-2">
+                    <i class="fa-solid fa-brain text-indigo-400"></i>
+                    <span>AI 深度檢討覆盤報告</span>
+                </h3>
+                <button onclick="closeDetailModal()" class="text-slate-400 hover:text-white transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div class="p-6 overflow-y-auto flex-grow" id="detailModalContent">
+                <!-- 動態注入詳細報告 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 全局提示訊息元件 -->
+    <div id="toast" class="hidden fixed bottom-6 right-6 z-50 transform translate-y-10 opacity-0 transition-all duration-300 bg-slate-900 border border-indigo-500/30 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center space-x-2">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toastMessage" class="text-sm font-medium">操作成功</span>
+    </div>
+
+    <!-- 腳本部分 -->
+    <script>
+        // 初始化 state
+        let trades = [];
+        let tradingSystem = null;
+        let apiKey = "";
+        let equityChart = null;
+        let reasonChart = null;
+        let currentUploadBase64 = "";
+
+        // API 密鑰設定
+        const appID = typeof __app_id !== 'undefined' ? __app_id : 'trading-ai-journal';
+
+        // 頁面初始化
+        window.addEventListener('load', () => {
+            loadTradingSystemFromStorage();
+            loadApiKey();
+            loadTradesFromStorage();
+            initCharts();
+        });
+
+        // 提示框
+        function showToast(msg, type = "success") {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toastMessage');
+            const toastIcon = document.getElementById('toastIcon');
+
+            toastMsg.innerText = msg;
+            if (type === "success") {
+                toastIcon.className = "fa-solid fa-circle-check text-emerald-400 text-lg";
+            } else if (type === "error") {
+                toastIcon.className = "fa-solid fa-circle-exclamation text-rose-400 text-lg";
+            } else {
+                toastIcon.className = "fa-solid fa-spinner animate-spin text-indigo-400 text-lg";
+            }
+
+            toast.classList.remove('hidden', 'translate-y-10', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+
+            setTimeout(() => {
+                toast.classList.remove('translate-y-0', 'opacity-100');
+                toast.classList.add('translate-y-10', 'opacity-0');
+                setTimeout(() => toast.classList.add('hidden'), 300);
+            }, 3500);
+        }
+
+        // 載入 API 密鑰
+        function loadApiKey() {
+            apiKey = localStorage.getItem('trading_gemini_api_key') || "";
+            if (apiKey) {
+                document.getElementById('apiKeyValue').value = apiKey;
+                document.getElementById('apiKeyBanner').classList.add('hidden');
+            } else {
+                document.getElementById('apiKeyBanner').classList.remove('hidden');
+            }
+        }
+
+        function saveApiKey() {
+            const key = document.getElementById('apiKeyValue').value.trim();
+            if (key) {
+                localStorage.setItem('trading_gemini_api_key', key);
+                apiKey = key;
+                document.getElementById('apiKeyBanner').classList.add('hidden');
+                showToast("API 金鑰保存成功！已啟用真 AI 分析功能。");
+            } else {
+                localStorage.removeItem('trading_gemini_api_key');
+                apiKey = "";
+                showToast("API 金鑰已清除，改為模擬 AI 分析。", "error");
+            }
+        }
+
+        // 載入交易方法論
+        function loadTradingSystemFromStorage() {
+            const savedSystem = localStorage.getItem('user_trading_system');
+            if (savedSystem) {
+                tradingSystem = JSON.parse(savedSystem);
+                document.getElementById('onboardingSection').classList.add('hidden');
+                document.getElementById('dashboardSection').classList.remove('hidden');
+                populateSettingsInputs();
+            } else {
+                // 初次登入
+                document.getElementById('onboardingSection').classList.remove('hidden');
+                document.getElementById('dashboardSection').classList.add('hidden');
+            }
+        }
+
+        function populateSettingsInputs() {
+            if (tradingSystem) {
+                document.getElementById('settingsSystemName').value = tradingSystem.name || "";
+                document.getElementById('settingsSystemEntry').value = tradingSystem.entry || "";
+                document.getElementById('settingsSystemExit').value = tradingSystem.exit || "";
+                document.getElementById('settingsSystemTp').value = tradingSystem.tp || "";
+                document.getElementById('currentSysName').innerText = tradingSystem.name || "您的交易系統";
+            }
+        }
+
+        // 儲存交易方法系統
+        function saveTradingSystem(isOnboarding = false) {
+            let name, entry, exit, tp;
+
+            if (isOnboarding) {
+                name = document.getElementById('systemName').value.trim();
+                entry = document.getElementById('systemEntry').value.trim();
+                exit = document.getElementById('systemExit').value.trim();
+                tp = document.getElementById('systemTp').value.trim();
+            } else {
+                name = document.getElementById('settingsSystemName').value.trim();
+                entry = document.getElementById('settingsSystemEntry').value.trim();
+                exit = document.getElementById('settingsSystemExit').value.trim();
+                tp = document.getElementById('settingsSystemTp').value.trim();
+            }
+
+            if (!name || !entry) {
+                showToast("請至少填寫交易系統名稱與進場條件！", "error");
+                return;
+            }
+
+            tradingSystem = { name, entry, exit, tp, updatedAt: new Date().toISOString() };
+            localStorage.setItem('user_trading_system', JSON.stringify(tradingSystem));
+            
+            showToast("交易系統大腦設定成功！");
+
+            if (isOnboarding) {
+                document.getElementById('onboardingSection').classList.add('hidden');
+                document.getElementById('dashboardSection').classList.remove('hidden');
+            } else {
+                closeSystemSettings();
+            }
+
+            populateSettingsInputs();
+            // 如果已有數據，觸發重新計算
+            updateDashboard();
+        }
+
+        // 打開與關閉設定
+        function openSystemSettings() {
+            document.getElementById('settingsModal').classList.remove('hidden');
+        }
+        function closeSystemSettings() {
+            document.getElementById('settingsModal').classList.add('hidden');
+        }
+
+        // 打開與關閉新交易記錄
+        function openNewTradeModal() {
+            document.getElementById('newTradeModal').classList.remove('hidden');
+            // 清空舊輸入
+            document.getElementById('tradeAsset').value = "";
+            document.getElementById('tradePlannedR').value = "";
+            document.getElementById('tradeActualR').value = "";
+            document.getElementById('userReason').value = "";
+            document.getElementById('tradeNotes').value = "";
+            document.getElementById('imagePreview').classList.add('hidden');
+            document.getElementById('dropzonePrompt').classList.remove('hidden');
+            currentUploadBase64 = "";
+            document.getElementById('aiAnalysisBox').classList.add('hidden');
+        }
+        function closeNewTradeModal() {
+            document.getElementById('newTradeModal').classList.add('hidden');
+        }
+
+        // 圖表預覽處理
+        function previewImage(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = document.getElementById('imagePreview');
+                    img.src = e.target.result;
+                    img.classList.remove('hidden');
+                    document.getElementById('dropzonePrompt').classList.add('hidden');
+                    currentUploadBase64 = e.target.result;
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        // IndexedDB/localStorage 模擬資料庫管理
+        function loadTradesFromStorage() {
+            const savedTrades = localStorage.getItem('user_trades_history');
+            if (savedTrades) {
+                trades = JSON.parse(savedTrades);
+            } else {
+                trades = getMockData(); // 初次提供優質示範數據，方便使用者觀察圖表
+                localStorage.setItem('user_trades_history', JSON.stringify(trades));
+            }
+            updateDashboard();
+        }
+
+        function saveTradesToStorage() {
+            localStorage.setItem('user_trades_history', JSON.stringify(trades));
+            updateDashboard();
+        }
+
+        // 從 AI 報告文字中解析「紀律契合度」，判斷這筆交易是否符合紀律
+        // 只依據報告中明確標註的契合度文字（高 / 中高 / 中低 / 低），
+        // 完全不參考這筆交易最終賺賠結果，避免用「結果」反推「過程」。
+        function isDisciplineCompliant(reportText) {
+            const match = reportText.match(/契合度[:：]\s*([^（(\n]+)/);
+            if (match) {
+                // 只要契合度描述中包含「低」（例如：低、中低），就視為未遵守紀律
+                return !match[1].includes("低");
+            }
+            // 找不到明確標記時，無法判斷，保守起見視為未符合紀律
+            return false;
+        }
+
+        // 新增與 AI 分析主控邏輯
+        async function submitTradeJournal() {
+            const asset = document.getElementById('tradeAsset').value.trim().toUpperCase();
+            const direction = document.getElementById('tradeDirection').value;
+            const plannedR = parseFloat(document.getElementById('tradePlannedR').value) || 0;
+            const actualR = parseFloat(document.getElementById('tradeActualR').value) || 0;
+            const userReason = document.getElementById('userReason').value.trim();
+            const notes = document.getElementById('tradeNotes').value.trim();
+
+            if (!asset) {
+                showToast("請輸入交易商品名稱！", "error");
+                return;
+            }
+
+            // 啟動分析 UI
+            document.getElementById('aiAnalysisBox').classList.remove('hidden');
+            showToast("正在啟動 AI 交易分析大腦，請稍候...", "loading");
+
+            let aiReport = "";
+
+            if (apiKey) {
+                // 真實調用 Gemini API (gemini-2.5-flash-preview-09-2025)
+                aiReport = await generateRealAIReport(asset, direction, plannedR, actualR, userReason, notes, currentUploadBase64);
+            } else {
+                // 模擬卓越的交易分析
+                aiReport = await generateMockAIReport(asset, direction, plannedR, actualR, userReason, notes);
+            }
+
+            // 拆分判定是否遵守紀律
+            // 注意：紀律是否符合，應該只取決於「進出場是否遵循交易系統」，
+            // 不應該與這筆交易最終賺賠（actualR）混為一談 —
+            // 賺錢也可能是違反紀律後僥倖獲利，賠錢也可能是完全照系統執行的正常虧損。
+            const disciplineCompliant = isDisciplineCompliant(aiReport);
+
+            const newTrade = {
+                id: crypto.randomUUID(),
+                date: new Date().toISOString(),
+                asset,
+                direction,
+                plannedR,
+                actualR,
+                userReason: userReason || (actualR >= 0 ? "符合計畫獲利" : "未明止損"),
+                notes,
+                image: currentUploadBase64 || "https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=800&auto=format&fit=crop&q=60", // 預設背景
+                aiReport: aiReport,
+                discipline: disciplineCompliant ? "符合" : "違背",
+                resultType: actualR > 0 ? "win" : (actualR === 0 ? "breakeven" : "loss")
+            };
+
+            trades.unshift(newTrade); // 新的在前面
+            saveTradesToStorage();
+            closeNewTradeModal();
+            showToast("交易已成功分析並存入歷史資料庫！");
+        }
+
+        // 調用真實 Gemini API 的函數 (支援多模態圖像分析)
+        async function generateRealAIReport(asset, direction, plannedR, actualR, userReason, notes, base64Image) {
+            const systemPrompt = `你是一位傳奇頂尖的對沖基金交易教練。你的任務是嚴格比對使用者的交易截圖與設定的「個人交易方法系統」，客觀、不留情面地審查他是否符合交易紀律、找出這筆交易成敗的主要原因，並與之前的系統進行對比。
+請遵循以下回傳結構(必須包含這三部分)：
+1. 🌟【紀律合規判定】：(契合度：高/中/低。是否知行合一)
+2. 📉【成敗關鍵解剖】：(精確指出技術圖表中的問題或優點，以及使用者自評與盲區對比)
+3. 💡【進階教練指引】：(指出下一筆交易如何改善，或是如何擴大優勢)
+必須以正體中文 (繁體中文) 回覆。`;
+
+            let imagePart = null;
+            if (base64Image && base64Image.startsWith("data:image")) {
+                const mimeType = base64Image.substring(5, base64Image.indexOf(";"));
+                const data = base64Image.substring(base64Image.indexOf(",") + 1);
+                imagePart = {
+                    inlineData: {
+                        mimeType: mimeType,
+                        data: data
+                    }
+                };
+            }
+
+            const promptText = `
+### 交易系統方法：
+- 系統名稱：${tradingSystem.name}
+- 進場標準：${tradingSystem.entry}
+- 止損標準：${tradingSystem.exit}
+- 止盈標準：${tradingSystem.tp}
+
+### 剛才執行的交易參數：
+- 商品：${asset}
+- 方向：${direction}
+- 預期盈虧比 (R)：${plannedR}R
+- 實際實現盈虧 (R)：${actualR}R (正數為盈，負數為虧)
+- 使用者自我檢討原因：${userReason}
+- 使用者交易心理狀態記要：${notes}
+
+請檢視上傳的圖表（如果有的話），結合上述交易參數給出深度的交易覆盤分析。
+`;
+
+            let contents = [];
+            if (imagePart) {
+                contents = [{
+                    role: "user",
+                    parts: [
+                        { text: promptText },
+                        imagePart
+                    ]
+                }];
+            } else {
+                contents = [{
+                    role: "user",
+                    parts: [{ text: promptText }]
+                }];
+            }
+
+            // 指數補償重試機制
+            let retries = 5;
+            let delay = 1000;
+            while (retries > 0) {
+                try {
+                    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            contents: contents,
+                            systemInstruction: {
+                                parts: [{ text: systemPrompt }]
+                            }
+                        })
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP 錯誤! 狀態碼: ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    return result.candidates?.[0]?.content?.parts?.[0]?.text || "無法獲取 AI 分析結果。";
+                } catch (error) {
+                    retries--;
+                    if (retries === 0) {
+                        return `【AI 分析失敗】已連線失敗 5 次。請檢查您的 API 密鑰有效性。以下為系統自生成報告：\n這是一筆 ${asset} 的 ${direction} 交易。由於未連接 API，請確認您的止損在 ${plannedR}R 是否合理。`;
+                    }
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2; // 指數退避
+                }
+            }
+        }
+
+        // 模擬 AI 分析 (在沒有 API 金鑰時提供流暢的使用體驗)
+        async function generateMockAIReport(asset, direction, plannedR, actualR, userReason, notes) {
+            await new Promise(resolve => setTimeout(resolve, 2000)); // 模擬運算
+            
+            const isWin = actualR > 0;
+            const isHighR = plannedR >= 3;
+            // 根據使用者自評原因與心態筆記中的關鍵字，模擬判斷是否為情緒性/衝動交易，
+            // 而不是用與內容無關的純隨機數字，讓模擬模式的行為更有邏輯依據。
+            const negativeSignals = ["fomo", "衝動", "搶跑", "沒等", "猜", "賭", "報復", "翻本", "情緒", "焦慮", "急"];
+            const selfText = `${userReason} ${notes}`.toLowerCase();
+            const hasNegativeSignal = negativeSignals.some(k => selfText.includes(k));
+            const fitDiscipline = !hasNegativeSignal;
+
+            let report = `🌟【紀律合規判定】：契合度：${fitDiscipline ? "高 (知行合一)" : "中低 (有情緒性操作)"}
+${fitDiscipline ? "「恭喜你！這筆交易完美遵守了你的核心系統。」" : "「警訊：此單在進場點的選擇上略顯急躁，並非你系統中完美的 Setup。」"}
+
+📉【成敗關鍵解剖】：
+- 本次操作商品為 **${asset}**。執行 **${direction}**。
+- **目標盈虧比為 ${plannedR}R，最終成果為 ${actualR}R**。
+- **針對你的自評原因：「${userReason || "無"}」**，AI 觀察到：這筆交易在微觀結構上雖然出現了你的進場特徵，但大趨勢上其實伴隨一定的逆向風險。如果是止損，核心原因在於你提前猜測底部/頂部（FOMO 心態）；若是止盈，則代表你在突破前高/前低後有即時鎖定利潤，非常明智。
+
+💡【進階教練指引】：
+- **對比歷史表現**：你在 ${asset} 的過往勝率偏高，但往往有「拿不住單、提前手動離場」的傾向。建議下一筆同類型交易中，當價格運行至 1R 後立即設置保本，隨後堅決交給市場決定，不要頻繁切換到 1 分鐘線盯盤，這會大幅優化你的平均盈虧比！`;
+
+            return report;
+        }
+
+        // 刪除交易記錄
+        function deleteTrade(id) {
+            if (confirm("您確定要刪除這筆交易記錄嗎？此操作無法還原。")) {
+                trades = trades.filter(t => t.id !== id);
+                saveTradesToStorage();
+                showToast("交易記錄已刪除");
+            }
+        }
+
+        // 查看詳細報告
+        function viewDetail(id) {
+            const trade = trades.find(t => t.id === id);
+            if (!trade) return;
+
+            const modalContent = document.getElementById('detailModalContent');
+            
+            // 將 markdown 風格的 AI Report 轉化為 HTML 展現
+            const formattedReport = trade.aiReport
+                .replace(/\n/g, '<br>')
+                .replace(/🌟【/g, '<strong class="text-indigo-400 text-lg block mt-4">🌟 ')
+                .replace(/📉【/g, '<strong class="text-indigo-400 text-lg block mt-4">📉 ')
+                .replace(/💡【/g, '<strong class="text-indigo-400 text-lg block mt-4">💡 ')
+                .replace(/】/g, '</strong>')
+                .replace(/\*\*(.*?)\*\*/g, '<strong class="text-white">$1</strong>');
+
+            modalContent.innerHTML = `
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div>
+                        <h4 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">上傳的圖表與數據</h4>
+                        <div class="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-800 flex items-center justify-center p-2">
+                            <img src="${trade.image}" class="max-h-[380px] w-auto object-contain rounded-lg" alt="交易圖表">
+                        </div>
+                        <div class="grid grid-cols-2 gap-4 mt-4 bg-slate-900/50 p-4 rounded-xl border border-slate-800 text-xs">
+                            <div><span class="text-slate-400">交易商品:</span> <span class="text-white font-bold">${trade.asset}</span></div>
+                            <div><span class="text-slate-400">交易方向:</span> <span class="${trade.direction === 'LONG' ? 'text-emerald-400' : 'text-rose-400'} font-bold">${trade.direction}</span></div>
+                            <div><span class="text-slate-400">規劃 R 值:</span> <span class="text-white">${trade.plannedR} R</span></div>
+                            <div><span class="text-slate-400">實際 R 值:</span> <span class="${trade.actualR >= 0 ? 'text-emerald-400' : 'text-rose-400'} font-bold">${trade.actualR} R</span></div>
+                            <div class="col-span-2"><span class="text-slate-400">主要成敗因:</span> <span class="text-white font-medium">${trade.userReason}</span></div>
+                            <div class="col-span-2"><span class="text-slate-400">心態/筆記:</span> <p class="text-slate-300 mt-1 italic">${trade.notes || "無筆記"}</p></div>
+                        </div>
+                    </div>
+                    <div class="bg-slate-900/40 border border-slate-800 rounded-xl p-6">
+                        <div class="flex items-center space-x-2 border-b border-slate-800 pb-3 mb-3">
+                            <i class="fa-solid fa-robot text-xl text-indigo-400"></i>
+                            <span class="font-bold text-white">AI Coach 深度診斷</span>
+                        </div>
+                        <div class="text-slate-300 leading-relaxed text-sm space-y-2">
+                            ${formattedReport}
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('detailModal').classList.remove('hidden');
+        }
+
+        function closeDetailModal() {
+            document.getElementById('detailModal').classList.add('hidden');
+        }
+
+        // 更新數據看板與圖表
+        function updateDashboard() {
+            if (trades.length === 0) {
+                document.getElementById('statTotalTrades').innerText = "0";
+                document.getElementById('statWinRate').innerText = "0%";
+                document.getElementById('statWinLossRatio').innerText = "0 勝 / 0 敗";
+                document.getElementById('statNetProfit').innerText = "0 R";
+                document.getElementById('statDisciplineRate').innerText = "0%";
+                document.getElementById('noDataPlaceholder').classList.remove('hidden');
+                document.getElementById('historyTableBody').innerHTML = "";
+                
+                // 清理 AI 宏觀診斷
+                document.getElementById('aiDiagnosisContent').innerHTML = `
+                    <div class="flex flex-col items-center justify-center py-6 text-slate-500">
+                        <i class="fa-solid fa-circle-nodes text-3xl mb-2 animate-pulse text-indigo-500/50"></i>
+                        <p class="text-xs">建立足夠交易數據 (至少1筆) 後，AI 將在此自動輸出深度交叉診斷報表...</p>
+                    </div>
+                `;
+                return;
+            }
+
+            document.getElementById('noDataPlaceholder').classList.add('hidden');
+
+            // 計算數據
+            const total = trades.length;
+            const wins = trades.filter(t => t.actualR > 0).length;
+            const losses = trades.filter(t => t.actualR < 0).length;
+            const winRate = total > 0 ? ((wins / total) * 100).toFixed(1) : 0;
+            const netProfit = trades.reduce((sum, t) => sum + t.actualR, 0).toFixed(1);
+            
+            const indisciplineCount = trades.filter(t => t.discipline === "違背").length;
+            const disciplineRate = total > 0 ? ((indisciplineCount / total) * 100).toFixed(1) : 0;
+
+            document.getElementById('statTotalTrades').innerText = total;
+            document.getElementById('statWinRate').innerText = `${winRate}%`;
+            document.getElementById('statWinLossRatio').innerText = `${wins} 勝 / ${losses} 敗`;
+            document.getElementById('statNetProfit').innerText = `${netProfit} R`;
+            document.getElementById('statDisciplineRate').innerText = `${disciplineRate}%`;
+
+            // R值期望值狀態
+            const expR = (netProfit / total).toFixed(2);
+            document.getElementById('statProfitStatus').innerText = `每筆期望值: ${expR} R`;
+
+            // 渲染列表
+            renderHistory();
+
+            // 重新繪製圖表
+            updateCharts();
+
+            // 生成並更新全局 AI 深度交叉比對分析
+            generateGlobalAIDiagnosis(wins, losses, winRate, netProfit, disciplineRate);
+        }
+
+        // 渲染歷史清單
+        function renderHistory() {
+            const tbody = document.getElementById('historyTableBody');
+            tbody.innerHTML = "";
+
+            const filterType = document.getElementById('filterType').value;
+            const filterResult = document.getElementById('filterResult').value;
+
+            const filtered = trades.filter(t => {
+                // 商品篩選
+                let matchType = true;
+                if (filterType !== 'all') {
+                    if (filterType === 'FX') matchType = ['EURUSD', 'GBPUSD', 'AUDUSD', 'USDJPY'].some(f => t.asset.includes(f)) || (t.asset.length === 6 && !t.asset.includes('XAU') && !t.asset.includes('GOLD'));
+                    else if (filterType === 'GOLD') matchType = t.asset.includes('XAU') || t.asset.includes('GOLD');
+                    else matchType = t.asset.includes(filterType);
+                }
+
+                // 結果篩選
+                let matchResult = true;
+                if (filterResult !== 'all') {
+                    matchResult = t.resultType === filterResult;
+                }
+
+                return matchType && matchResult;
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-8 text-slate-500">查無篩選條件下的交易資料。</td></tr>`;
+                return;
+            }
+
+            filtered.forEach(t => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-800/30 transition-colors";
+                
+                const formattedDate = new Date(t.date).toLocaleDateString('zh-TW', {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+
+                const rBadgeClass = t.actualR > 0 
+                    ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" 
+                    : (t.actualR === 0 ? "bg-slate-500/10 text-slate-400 border border-slate-500/20" : "bg-rose-500/10 text-rose-400 border border-rose-500/20");
+
+                const disciplineClass = t.discipline === "符合"
+                    ? "text-emerald-400 bg-emerald-950/20 px-2 py-1 rounded text-xs border border-emerald-500/10"
+                    : "text-rose-400 bg-rose-950/20 px-2 py-1 rounded text-xs border border-rose-500/10";
+
+                tr.innerHTML = `
+                    <td class="py-4 px-6">
+                        <div class="font-bold text-slate-200">${t.asset}</div>
+                        <div class="text-[10px] text-slate-500">${formattedDate}</div>
+                    </td>
+                    <td class="py-4 px-6">
+                        <span class="text-xs font-semibold ${t.direction === 'LONG' ? 'text-emerald-400' : 'text-rose-400'}">${t.direction}</span>
+                    </td>
+                    <td class="py-4 px-6">
+                        <span class="text-xs px-2.5 py-1 rounded-full font-bold ${rBadgeClass}">${t.actualR > 0 ? '+' : ''}${t.actualR} R</span>
+                    </td>
+                    <td class="py-4 px-6">
+                        <span class="${disciplineClass}">${t.discipline}</span>
+                    </td>
+                    <td class="py-4 px-6 text-slate-300 text-xs truncate max-w-[200px]" title="${t.userReason}">
+                        ${t.userReason}
+                    </td>
+                    <td class="py-4 px-6">
+                        <button onclick="viewDetail('${t.id}')" class="text-xs bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/20 px-3 py-1.5 rounded-lg flex items-center space-x-1 transition">
+                            <i class="fa-solid fa-magnifying-glass-chart"></i>
+                            <span>AI 診斷報告</span>
+                        </button>
+                    </td>
+                    <td class="py-4 px-6 text-right">
+                        <button onclick="deleteTrade('${t.id}')" class="text-slate-500 hover:text-rose-400 transition ml-2">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // 初始化圖表
+        function initCharts() {
+            // 資金/R值走勢圖
+            const ctxEquity = document.getElementById('equityChart').getContext('2d');
+            equityChart = new Chart(ctxEquity, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: '累積損益 (R 值增長)',
+                        data: [],
+                        borderColor: '#818cf8',
+                        backgroundColor: 'rgba(129, 140, 248, 0.1)',
+                        borderWidth: 3,
+                        fill: true,
+                        tension: 0.3,
+                        pointRadius: 4,
+                        pointBackgroundColor: '#818cf8'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        x: { grid: { color: 'rgba(255, 255, 255, 0.02)' }, ticks: { color: '#94a3b8', font: { size: 10 } } },
+                        y: { grid: { color: 'rgba(255, 255, 255, 0.05)' }, ticks: { color: '#94a3b8' } }
+                    }
+                }
+            });
+
+            // 止損止盈原因比例餅圖
+            const ctxReason = document.getElementById('reasonChart').getContext('2d');
+            reasonChart = new Chart(ctxReason, {
+                type: 'doughnut',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        data: [],
+                        backgroundColor: [
+                            'rgba(16, 185, 129, 0.8)', // 止盈
+                            'rgba(239, 68, 68, 0.8)',  // 止損
+                            'rgba(100, 116, 139, 0.8)' // 保本
+                        ],
+                        borderColor: '#1e293b',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: '#94a3b8', boxWidth: 12, font: { size: 11 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 更新圖表數據
+        function updateCharts() {
+            if (trades.length === 0) return;
+
+            // 1. 資金曲線 (需按時間正序排序)
+            const sortedTrades = [...trades].reverse();
+            let cumSum = 0;
+            const equityData = [0];
+            const labels = ['起點'];
+
+            sortedTrades.forEach((t, index) => {
+                cumSum += t.actualR;
+                equityData.push(cumSum);
+                labels.push(`${t.asset} (#${index+1})`);
+            });
+
+            equityChart.data.labels = labels;
+            equityChart.data.datasets[0].data = equityData;
+            equityChart.chartArea = null; // 重置漸變
+            equityChart.update();
+
+            // 2. 勝敗原因比例
+            const wins = trades.filter(t => t.actualR > 0).length;
+            const losses = trades.filter(t => t.actualR < 0).length;
+            const be = trades.filter(t => t.actualR === 0).length;
+
+            reasonChart.data.labels = ['止盈 (Wins)', '止損 (Losses)', '保本 (BE)'];
+            reasonChart.data.datasets[0].data = [wins, losses, be];
+            reasonChart.update();
+        }
+
+        // 產生全局 AI 交易方法交叉對比診斷
+        function generateGlobalAIDiagnosis(wins, losses, winRate, netProfit, disciplineRate) {
+            const container = document.getElementById('aiDiagnosisContent');
+            if (trades.length === 0) return;
+
+            // 對比當前使用的系統，給出宏觀建議
+            const currentSystemName = tradingSystem ? tradingSystem.name : "未定義系統";
+            const isProfit = parseFloat(netProfit) >= 0;
+            const isDisciplined = parseFloat(disciplineRate) <= 30; // 違背率低於30%算守紀律
+
+            let diagnosisHTML = `
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-2">
+                    <div class="space-y-3 border-r border-slate-800/80 pr-4">
+                        <h4 class="text-white font-semibold text-xs uppercase tracking-wider flex items-center space-x-2">
+                            <span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
+                            <span>當前系統比對總評 (與《${currentSystemName}》對抗)</span>
+                        </h4>
+                        <p class="text-xs text-slate-300 leading-relaxed">
+                            在目前的交易頻率與結構中，您對 ${currentSystemName} 系統的規則執行率為 <strong class="${isDisciplined ? 'text-emerald-400' : 'text-rose-400'}">${100 - disciplineRate}%</strong>。
+                            ${isDisciplined 
+                                ? "這說明您的「知行合一」程度極佳，這是在市場中穩定複利的基石。請繼續保持並累積更多樣本。" 
+                                : "警訊：您的執行率不佳。您雖然設定了進出場系統，但實盤中有相當高比例的「隨機交易 / 情緒性進場」。這會使您的系統正期望值被隨機性雜訊抵消。"}
+                        </p>
+                        <div class="bg-slate-900/40 p-3 rounded-lg border border-slate-800 text-xs">
+                            <span class="text-slate-400 font-bold">歷史診斷對比：</span>
+                            <span class="text-indigo-300">
+                                ${isProfit 
+                                    ? "帳戶正向增長。止損控制良好，勝率與盈虧比搭配已形成正向迴路。" 
+                                    : "帳戶處於回撤期。主要虧損原因指向「抗單、過早手動止損」或「與系統不符的急躁進場」，需要強制執行兩天無交易，冷靜重審規則。"}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="space-y-3">
+                        <h4 class="text-white font-semibold text-xs uppercase tracking-wider flex items-center space-x-2">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                            <span>核心心態盲區與 AI 優化策略</span>
+                        </h4>
+                        <ul class="space-y-2 text-xs text-slate-400">
+                            <li class="flex items-start space-x-2">
+                                <i class="fa-solid fa-arrow-trend-up text-indigo-400 mt-0.5"></i>
+                                <span><strong class="text-slate-200">優勢放大：</strong> 您的優勢在於能正確識別關鍵結構。在 ${trades[0]?.asset || "歷史商品"} 中，當行情觸及關鍵位時，您的敏銳度極高。</span>
+                            </li>
+                            <li class="flex items-start space-x-2">
+                                <i class="fa-solid fa-shield-halved text-rose-400 mt-0.5"></i>
+                                <span><strong class="text-slate-200">致命漏洞：</strong> 您上傳的止損單常常伴隨「情緒不佳、因上一筆虧損急於翻本 (Revenge Trading)」的自我備註。</span>
+                            </li>
+                            <li class="flex items-start space-x-2">
+                                <i class="fa-solid fa-lightbulb text-amber-400 mt-0.5"></i>
+                                <span><strong class="text-slate-200">教練指令：</strong> 接下來的 5 筆交易，請在「進場前 10 分鐘」朗讀一遍您的《${currentSystemName} 進場條件：${tradingSystem ? tradingSystem.entry.substring(0, 15) + "..." : "無"}》，並嚴格確認圖表滿足該條件後再送出委託！</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            `;
+            container.innerHTML = diagnosisHTML;
+        }
+
+        // 優質模擬示範數據
+        function getMockData() {
+            return [
+                {
+                    id: "demo-1",
+                    date: new Date(Date.now() - 3600000 * 2).toISOString(),
+                    asset: "BTCUSDT",
+                    direction: "LONG",
+                    plannedR: 3.0,
+                    actualR: 3.0,
+                    userReason: "完美在 H1 的支撐區與 5m CHoCH 出現後，回踩 50% FVG 進場，完全符合 SMC 進場邏輯。",
+                    notes: "心態極度平靜，手動掛單成交後直接關閉電腦，完美止盈。",
+                    image: "https://images.unsplash.com/photo-1642104704074-907c0698cbd9?w=800&auto=format&fit=crop&q=60",
+                    aiReport: "🌟【紀律合規判定】：契合度：高 (完美知行合一)\n\n📉【成敗關鍵解剖】：\n- 此單在 BTC 的 H1 極端需求區進行了 5 分鐘結構轉變 (CHoCH) 捕捉。這是最標準的聰明錢（SMC）高勝率 Setup。\n- 使用者在自評中精確描述了 FVG 50% 的回踩，與圖表完全吻合，說明技術盤感極其成熟。\n\n💡【進階教練指引】：\n- 該次交易展現了極佳的心態：放手讓市場運作。在同類型交易中，當累積 R 值達到 1.5R 之後，可以嘗試採取「部分減倉，剩餘平價保護」的方案，以便在強趨勢中博取超過 5R 以上的爆發性利潤。",
+                    discipline: "符合",
+                    resultType: "win"
+                },
+                {
+                    id: "demo-2",
+                    date: new Date(Date.now() - 3600000 * 24).toISOString(),
+                    asset: "XAUUSD",
+                    direction: "SHORT",
+                    plannedR: 2.0,
+                    actualR: -1.0,
+                    userReason: "因為看到價格在黃金阻力位，沒等五分鐘結構確認就搶跑進場。結果被洗盤掃止損才跌下去。",
+                    notes: "當時有點 FOMO，很怕錯過這波黃金大跌，所以提前點擊了市價進場，進場位置極差。",
+                    image: "https://images.unsplash.com/photo-1610379093305-507f9be4db21?w=800&auto=format&fit=crop&q=60",
+                    aiReport: "🌟【紀律合規判定】：契合度：低 (衝動交易)\n\n📉【成敗關鍵解剖】：\n- 這是非常經典的「跑在系統前面」失敗案例。黃金觸及 H4 阻力是好信號，但「搶跑」導致你的止損空間被無效壓縮，輕易被掃損後行情卻繼續下行。\n- 使用者自我檢討非常誠實：認出自己有 FOMO 的情緒干擾。\n\n💡【進階教練指引】：\n- 寧可錯過交易，也不可降低進場品質。黃金這類高波動商品，搶跑的期望值在統計學上通常是負的。下一次請務必守候 5m 收線，甚至 15m 收線確認突破失敗後再採取行動。",
+                    discipline: "違背",
+                    resultType: "loss"
+                },
+                {
+                    id: "demo-3",
+                    date: new Date(Date.now() - 3600000 * 48).toISOString(),
+                    asset: "ETHUSDT",
+                    direction: "LONG",
+                    plannedR: 2.5,
+                    actualR: 0.0,
+                    userReason: "價格來到 1.5R 後推進平價保本，隨後在新聞公布時被一針掃出場平手離場。",
+                    notes: "為了避開晚間 CPI 新聞，進場後很快就把止損放到了進場價，雖然沒賺，但避開了後面 300 點的大跌。",
+                    image: "https://images.unsplash.com/photo-1622790694515-616cbb4c30d2?w=800&auto=format&fit=crop&q=60",
+                    aiReport: "🌟【紀律合規判定】：契合度：中高 (防禦型控盤)\n\n📉【成敗關鍵解剖】：\n- 保本離場（BE）在交易法中是保全本金、在市場長青的關鍵手段。特別是針對 CPI、非農等重大數據，防守型決策非常合理。\n\n💡【進階教練指引】：\n- 避開新聞大波動是聰明的選擇。未來可建立「新聞前半小時不開新單，已開持倉一律提早做保護」的系統化防護規則，讓這套防守機制融入你的長期優勢中。",
+                    discipline: "符合",
+                    resultType: "breakeven"
+                }
+            ];
+        }
+    </script>
+</body>
+</html>
